@@ -158,21 +158,21 @@ This specification for the **Grid Image Engine** defines four-panel (`2x2`) imag
 /GridImageEngine/
   /ClassLibrary/
     /AbstractClasses/
-- Panel.md (Abstract Base: Core panel blueprint, interface contracts, and currying pipelines)
-- Environment.md (Abstract Base: Global execution parameters, style anchors, and dynamic accessors)
+      - Panel.md (Abstract Base: Core panel blueprint, interface contracts, and currying pipelines)
+      - Environment.md (Abstract Base: Global execution parameters, style anchors, and dynamic accessors)
     /SubClasses/
-- PanelImage.md (Concrete Class: Implements Panel with multi-reference array, tiered fidelity, subject locking, and caching)
+      - PanelImage.md (Concrete Class: Implements Panel with multi-reference array, tiered fidelity, subject locking, and caching)
     /Composite/
-- GridImage.md (Composite Class: Absorbs matrix logic; orchestrates DAG-ordered bottom-up assembly and standalone panel export)
+      - GridImage.md (Composite Class: Absorbs matrix logic; orchestrates DAG-ordered bottom-up assembly and standalone panel export)
   /Properties/
-- state.md (Inherited variables: mode, slot_metadata, fidelity_tier, grid_configuration, rendered_asset_cache, consistency_references, subject_lock_tier)
+    - state.md (Inherited variables: mode, slot_metadata, fidelity_tier, grid_configuration, rendered_asset_cache, consistency_references, subject_lock_tier)
   /Methods/
-- operations.md (Polymorphic actions: RenderPanel, RenderGridImage, AssembleComposite, IsolateAndScale, ExportPanels, Arrange)
-- functional.md (Pure curry and partial application pipelines for global environments and individual panel binding)
+    - operations.md (Polymorphic actions: RenderPanel, RenderGridImage, AssembleComposite, IsolateAndScale, ExportPanels, Arrange)
+    - functional.md (Pure curry and partial application pipelines for global environments and individual panel binding)
   /Rules/
-- polymorphism.md (Fidelity routing matrix, multi-reference conditioning weights, DAG ordering, and aspect ratio escalation)
-- equation.md (Metaprogramming macro: Property + Access Mode -> SynthesizeMethod)
-- defaults.md (Enforcement of seamless, full-bleed grid defaults and mode-scoped margin rules)
+    - polymorphism.md (Fidelity routing matrix, multi-reference conditioning weights, DAG ordering, and aspect ratio escalation)
+    - equation.md (Metaprogramming macro: Property + Access Mode -> SynthesizeMethod)
+    - defaults.md (Enforcement of seamless, full-bleed grid defaults and mode-scoped margin rules)
 ```
 
 ---
