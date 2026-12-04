@@ -173,6 +173,7 @@ This specification for the **Grid Image Engine** defines four-panel (`2x2`) imag
     - polymorphism.md (Fidelity routing matrix, multi-reference conditioning weights, DAG ordering, and aspect ratio escalation)
     - equation.md (Metaprogramming macro: Property + Access Mode -> SynthesizeMethod)
     - defaults.md (Enforcement of seamless, full-bleed grid defaults and mode-scoped margin rules)
+
 ```
 
 ---
@@ -185,7 +186,7 @@ Defines the fundamental abstract contract for any individual visual frame within
 
 * **Inherited Properties (Internal State):**
 * `this.base_prompt` = `[Uninitialized Subject Description]` (Must be bound by concrete subclass)
-* `this.aspect_ratio` = `[1:1 | 16:9 | 4:3 | 9:16]` (Default: `1:1`)
+* `this.aspect_ratio` = `[1:1 | 16:9 | 4:3 | 9:16]` (Default and fallback: `1:1` whenever omitted or incompatible)
 * `this.sequence_pipeline` = `[Array of Pure Modifier Functions (panel_view, env_view) => string]` (Default: `[]`)
 * `this.margin_override` = `[Optional margin value]` (Default: `"0px"`; applied only during standalone export/isolation)
 * `this.slot_metadata` = `[TOP_LEFT | TOP_RIGHT | BOTTOM_LEFT | BOTTOM_RIGHT | STANDALONE]` (Default: `STANDALONE`)
@@ -216,6 +217,7 @@ $$\text{GlobalProperty} + \text{Access Mode (Get/Set)} \rightarrow \text{Synthes
 * **Methods:**
 * `GetModel()`: Returns active target model.
 * `SetModel(model_name)`: Updates execution model.
+* `CurryOperation(modifier_callback_or_string)`: Normalizes and appends a pure modifier to `Environment.global_modifiers`.
 
 ---
 
@@ -238,6 +240,7 @@ Represents a concrete visual unit supporting multi-tiered fidelity, DAG multi-re
   this.consistency_references = [] (Array<URI> supporting 0 to N external or intra-grid conditioning inputs)
   this.subject_lock_tier = Enum { UNLOCKED, LOCK_SUBJECT_ONLY, COMPONENT_MASK } (Default: UNLOCKED)
   this.sequence_pipeline = []
+
 ```
 
 ### `Class GridImage` (Composite Class in `/Composite/`)
@@ -253,6 +256,7 @@ Absorbs spatial matrix logic for four-panel (`2x2`) grids, orchestrates DAG-orde
   this.assembly_strategy = "BOTTOM_UP_ASSEMBLY"
   this.panel_images = Array<PanelImage>[4]
   [AUTO-MUTATE]: Bind quadrant slots [0..3] -> [TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT] and invoke panel.SetMode(GRID_MEMBER_MODE)
+
 ```
 
 ---
@@ -270,6 +274,7 @@ Absorbs spatial matrix logic for four-panel (`2x2`) grids, orchestrates DAG-orde
   - Enable positional framing cue matching `this.slot_metadata` (`TOP_LEFT`, `TOP_RIGHT`, `BOTTOM_LEFT`, `BOTTOM_RIGHT`) for `GeneratePrompt()`.
 3. If `target_mode == STANDALONE_MODE`:
   - Disable grid positional framing cues and set `this.slot_metadata = STANDALONE` for isolated single-frame prompt compilation.
+
 ```
 
 ### Method: `BindSlotMetadata(slot_tag)` (on `PanelImage`)
@@ -280,6 +285,7 @@ Absorbs spatial matrix logic for four-panel (`2x2`) grids, orchestrates DAG-orde
 [PROCESS]:
 1. Set `this.slot_metadata` = slot_tag.
 2. If `this.mode == GRID_MEMBER_MODE`, refresh grid positional cue in prompt compilation state without mutating `this.rendered_asset_cache` or `this.consistency_references`.
+
 ```
 
 ### Method: `GeneratePrompt(context_options = { origin_slot: null, allow_references: true })` (on `PanelImage`)
@@ -287,7 +293,7 @@ Absorbs spatial matrix logic for four-panel (`2x2`) grids, orchestrates DAG-orde
 ```text
 [CONTEXT]: Evaluates `this.mode`, `this.slot_metadata`, `context_options.origin_slot`, `this.subject_lock_tier`, active `consistency_references` (when `allow_references` is true), `this.aspect_ratio`, `Environment`, `Environment.global_modifiers`, and `this.sequence_pipeline`.
 [PROCESS]:
-1. Build read-only `panel_view` and `env_view` snapshots (never exposing mutable references to `rendered_asset_cache`, `consistency_references`, or lock tiers).
+1. Pass read-only snapshots: `panel_view = { mode, slot_metadata, aspect_ratio, margin_override }` and `env_view = { target_model, global_style_seed, output_format, resolution_tier }` (never exposing mutable references to `rendered_asset_cache`, `consistency_references`, or lock tiers).
 2. Start with `this.base_prompt`.
 3. Append `Environment.global_style_seed` (if non-null) and evaluate each function `fn(panel_view, env_view)` in `Environment.global_modifiers` in insertion order.
 4. Evaluate each pure function `fn(panel_view, env_view)` in `this.sequence_pipeline` in insertion order.
@@ -299,6 +305,7 @@ Absorbs spatial matrix logic for four-panel (`2x2`) grids, orchestrates DAG-orde
   - In `GRID_MEMBER_MODE`: Include slot/quadrant cue (`this.slot_metadata`) and `this.aspect_ratio`.
   - In `STANDALONE_MODE`: Omit grid positional cues; use `context_options.origin_slot` only if needed for non-spatial provenance notes, and apply `this.aspect_ratio`.
 7. Serialize into `Environment.output_format` (`RawPrompt` | `StructuredJSON` | `AspectTagPayload`) and return payload.
+
 ```
 
 ### Method: `IsolateAndScale(origin_slot = null)` (on `PanelImage`)
@@ -307,6 +314,7 @@ Absorbs spatial matrix logic for four-panel (`2x2`) grids, orchestrates DAG-orde
 [PURPOSE]: Materializes an isolated single-frame asset based on `this.fidelity_tier`, `this.consistency_references`, and `this.subject_lock_tier` across both prompt and image generation, with lazy cache-miss fallback.
 [PROCESS]:
 1. [IF this.fidelity_tier == PIXEL_IDENTICAL]:
+  - Check aspect-ratio compatibility before returning a cached asset; if incompatible, fall back to `"1:1"` or `SEMANTIC_CONSISTENT` synthesis without modifying `rendered_asset_cache`.
   - If `this.rendered_asset_cache == null`:
     - Compile prompt via `this.GeneratePrompt({ origin_slot, allow_references: true })` and execute `this.RenderPanel()` at `this.aspect_ratio`, storing output URI in `this.rendered_asset_cache`.
   - Return `this.rendered_asset_cache` (bit-for-bit match).
@@ -322,6 +330,7 @@ Absorbs spatial matrix logic for four-panel (`2x2`) grids, orchestrates DAG-orde
 3. [ELSE IF this.fidelity_tier == STOCHASTIC]:
   - Clear active conditioning references for this standalone run (`allow_references = false`, effective reference list `[]`).
   - Compile fresh prompt via `this.GeneratePrompt({ origin_slot, allow_references: false })` and run fresh text-to-image synthesis via `this.RenderPanel()`.
+
 ```
 
 ### Method: `RenderGridImage()` (on `GridImage`)
@@ -330,16 +339,14 @@ Absorbs spatial matrix logic for four-panel (`2x2`) grids, orchestrates DAG-orde
 [PURPOSE]: Executes DAG-ordered bottom-up prompt and image generation for the four-panel `2x2` grid while enforcing seamless full-bleed compositing and separating self-output cache from reference inputs.
 [PROCESS]:
 1. Invoke `EnforceSeamless()` -> Lock `gutter_style = "Seamless"`, `canvas_margin = "0px"`, and `effective_margin = "0px"` for all grid tiles (bypassing `panel.margin_override` during grid assembly).
-2. Resolve DAG topological render order across `this.panel_images[0..3]`:
-  - External URIs (not produced by any panel in `this.panel_images`) have dependency depth `0` (already resolved before execution starts).
-  - Intra-grid references (`uri_k`) depend on panel `k`'s `rendered_asset_cache`.
-  - Sort panels into ascending topological depth (`0 -> 1 -> 2 -> 3`).
+2. Order panels in topological DAG sequence (`0 -> 1 -> 2 -> 3`) across `this.panel_images[0..3]` and reject or ignore any cyclic `consistency_references` before rendering.
 3. For each panel in resolved DAG order:
    a. Set `panel.SetMode(STANDALONE_MODE)` so `GeneratePrompt()` compiles clean standalone tile framing without grid-border leakage.
    b. Execute `panel.GeneratePrompt({ origin_slot: panel.slot_metadata, allow_references: true })` and `panel.RenderPanel()` at `Environment.resolution_tier` (`Ultra4K`) with `effective_margin = "0px"`, storing output URI strictly in `panel.rendered_asset_cache`.
    c. Restore `panel.SetMode(GRID_MEMBER_MODE)` with its bound `slot_metadata`.
 4. Invoke `AssembleComposite()` to stitch the four `rendered_asset_cache` URIs into a `2x2` seamless canvas with `gutter_style = "Seamless"`, `canvas_margin = "0px"`, and `0px` seams.
 5. Return master `2x2` composite image URI.
+
 ```
 
 ### Method: `ExportPanels(target_indices = [0, 1, 2, 3])` (on `GridImage`)
@@ -354,6 +361,7 @@ Absorbs spatial matrix logic for four-panel (`2x2`) grids, orchestrates DAG-orde
    d. Call `exported_uri = panel.IsolateAndScale(previous_slot)` once (passing `previous_slot` as read-only origin context and applying `panel.margin_override` only to the standalone output).
    e. Restore `panel.mode = previous_mode` and `panel.BindSlotMetadata(previous_slot)`.
 2. Return array of `exported_uri` values.
+
 ```
 
 ### Method: `Arrange(layout_order)` (on `GridImage`)
@@ -366,6 +374,7 @@ Absorbs spatial matrix logic for four-panel (`2x2`) grids, orchestrates DAG-orde
 2. For index `k` from `0` to `3`:
   - Invoke `this.panel_images[k].BindSlotMetadata(QUADRANT_ORDER[k])` where `QUADRANT_ORDER = [TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT]`.
 3. Keep `consistency_references` and `rendered_asset_cache` intact so `RenderGridImage()` still respects DAG reference dependencies regardless of visual quadrant position.
+
 ```
 
 ### Method: `CurryOperation(target_modifier)` & `CurryPanel(modifier_callback_or_string)` (Functional Pipeline)
@@ -378,6 +387,9 @@ Absorbs spatial matrix logic for four-panel (`2x2`) grids, orchestrates DAG-orde
 2. Push the normalized pure function into `Environment.global_modifiers` (`CurryOperation`) or into target `PanelImage.sequence_pipeline` (`CurryPanel`).
 3. Do not mutate `consistency_references`, `subject_lock_tier`, `fidelity_tier`, or `rendered_asset_cache`.
 4. Return target/curried instance awaiting evaluation during `GeneratePrompt()`.
+
+Helper contracts: RenderPanel(aspect_ratio, resolution_tier, effective_margin) -> uri; EnforceSeamless() -> void; AssembleComposite(panel_uris) -> uri.
+
 ```
 
 ---
@@ -387,6 +399,7 @@ Absorbs spatial matrix logic for four-panel (`2x2`) grids, orchestrates DAG-orde
 ### Encapsulation Rule
 
 Direct mutation of `this.panel_images` states, `this.rendered_asset_cache`, `this.consistency_references`, `this.subject_lock_tier`, `this.fidelity_tier`, or raw `Environment` flags from outside the class hierarchy is restricted. All mode transitions, quadrant re-orderings, currying additions, and standalone panel exports must go through defined methods (`SetMode`, `BindSlotMetadata`, `IsolateAndScale`, `Arrange`, `ExportPanels`, `CurryPanel`, `CurryOperation`).
+Never overwrite `this.rendered_asset_cache` once populated; keep caching in this field without a separate `Cache` class.
 
 ### Polymorphism Rule
 
@@ -417,7 +430,7 @@ Both prompt compilation and image synthesis adapt dynamically based on active pa
 ### Margin & Conflict Resolution Rules
 
 * **Mode-Scoped Margin Rule:** During `RenderGridImage()` (`EnforceSeamless()`), `effective_margin = "0px"`, `gutter_style = "Seamless"`, and `canvas_margin = "0px"` override `panel.margin_override` across all four `2x2` modes so panels stitch seamlessly without borders. During standalone `IsolateAndScale()` / `ExportPanels()`, `effective_margin = panel.margin_override` (Default: `"0px"`) applies to the exported standalone asset without altering the cached grid tile.
-* **Aspect Ratio Conflict Rule:** If a standalone export or framing transformation requests an aspect ratio incompatible with a strict `PIXEL_IDENTICAL` cache, the engine automatically escalates that export to `SEMANTIC_CONSISTENT` using the panel's `rendered_asset_cache` (or `consistency_references`), compiles an updated standalone prompt for the target aspect ratio, and synthesizes a clean full-bleed frame without corrupting the original cached grid asset.
+* **Aspect Ratio Conflict Rule:** If a standalone export or framing transformation requests an aspect ratio incompatible with a strict `PIXEL_IDENTICAL` cache, the engine falls back to `"1:1"` or escalates that export to `SEMANTIC_CONSISTENT` using the panel's `rendered_asset_cache` (or `consistency_references`), compiles an updated standalone prompt for the target aspect ratio, and synthesizes a clean full-bleed frame without corrupting the original cached grid asset.
 
 ---
 
